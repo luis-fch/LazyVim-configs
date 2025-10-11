@@ -1,55 +1,3 @@
--- Theme related colors: Material Darker
-local colors = {
-  black = "#000000",
-  red = "#ff5370",
-  green = "#c3e88d",
-  yellow = "#ffcb6b",
-  blue = "#82aaff",
-  purple = "#c792ea",
-  cyan = "#89ddff",
-  white = "#ffffff",
-  brightBlack = "#545454",
-  background = "#212121",
-  foreground = "#eeffff",
-  selectionBackground = "#eeffff",
-  cursorColor = "#ffffff",
-}
--- Setting up the theme
-local material_darker = {
-  normal = {
-    -- Foreground is the color of the text in this case
-    a = { bg = colors.background, fg = colors.blue, gui = "bold" },
-    b = { bg = colors.background, fg = colors.white },
-    c = { bg = colors.background },
-    x = { bg = colors.background },
-    y = { bg = colors.background },
-    z = { bg = colors.background, fg = colors.red },
-  },
-  insert = {
-    a = { fg = colors.green, gui = "bold" },
-    z = { bg = colors.background, fg = colors.red },
-  },
-  visual = {
-    a = { fg = colors.yellow, gui = "bold" },
-    z = { bg = colors.background, fg = colors.red },
-  },
-  replace = {
-    a = { fg = colors.red, gui = "bold" },
-    z = { bg = colors.background, fg = colors.red },
-  },
-  command = {
-    a = { fg = colors.purple, gui = "bold" },
-    z = { bg = colors.background, fg = colors.red },
-  },
-  inactive = {
-    a = { bg = colors.background, fg = colors.brightBlack },
-    b = { bg = colors.background, fg = colors.brightBlack },
-  },
-}
-
--- Setting up customs sections with icons from mini.icons
-local icons = require("mini.icons")
-
 -- Custom location in file. Format: Ln #, Col #
 local function location()
   local line = vim.fn.line(".")
@@ -57,99 +5,132 @@ local function location()
   return string.format("Ln %d, Col %d", line, column)
 end
 
--- Display LSP clients
-local function lsp()
-  -- Get LSP clients for current buffer
-  local clients = vim.lsp.get_clients({ bufnr = vim.api.nvim_get_current_buf() })
-  if next(clients) == nil then
-    return "" -- No LSP clients are active
-  end
-  -- Show all the currents LSP's:
-  -- local names = {}
-  -- for _, client in pairs(clients) do
-  --  table.insert(names, client.name)
-  -- end
-  -- return table.concat(names, ", ")
-  return clients[1].name
-end
-
-local function folder()
-  -- Get current folder path
-  local cwd = vim.fn.getcwd()
-  -- Trim so it only shows the folder name
-  return cwd:match("([^/]+)$")
-end
-
 return {
   "nvim-lualine/lualine.nvim",
-  opts = function(_, opts)
-    opts.options = {
-      theme = material_darker,
-      component_separators = { left = "", right = "" },
-      section_separators = { left = "", right = "" },
-      disabled_filetypes = { statusline = { "dashboard", "lazy", "alpha", "snacks_dashboard" } },
-    }
-    opts.sections = {
-      lualine_a = {
-        { "mode", icon = icons.get("filetype", "vim"), padding = { left = 1, right = 1 } },
+  event = "VeryLazy",
+  init = function()
+    vim.g.lualine_laststatus = vim.o.laststatus
+    if vim.fn.argc(-1) > 0 then
+      -- set an empty statusline till lualine loads
+      vim.o.statusline = " "
+    else
+      -- hide the statusline on the starter page
+      vim.o.laststatus = 0
+    end
+  end,
+  opts = function()
+    -- PERF: we don't need this lualine require madness 🤷
+    local lualine_require = require("lualine_require")
+    lualine_require.require = require
+
+    local icons = LazyVim.config.icons
+
+    vim.o.laststatus = vim.g.lualine_laststatus
+
+    local opts = {
+      options = {
+        theme = "auto",
+        component_separators = "",
+        section_separators = { left = "", right = "" },
+        globalstatus = vim.o.laststatus == 3,
+        disabled_filetypes = { statusline = { "dashboard", "alpha", "ministarter", "snacks_dashboard" } },
       },
-      lualine_b = {
-        { "filetype", icon_only = true, colored = true, padding = { left = 1, right = 0 } },
-        { "filename", padding = { left = 0, right = 1 } },
-      },
-      lualine_c = {
-        { "branch", icon = icons.get("filetype", "git"), padding = { left = 1, right = 1 } },
-        {
-          "diagnostics",
-          update_in_insert = true,
-          diagnostics_color = {
-            error = { fg = colors.red },
-            warn = { fg = colors.yellow },
-            -- info = { fg = colors.purple },
-            hint = { fg = colors.cyan },
+      sections = {
+        lualine_a = { "mode" },
+        lualine_b = { "branch" },
+
+        lualine_c = {
+          LazyVim.lualine.root_dir(),
+          {
+            "diagnostics",
+            symbols = {
+              error = icons.diagnostics.Error,
+              warn = icons.diagnostics.Warn,
+              info = icons.diagnostics.Info,
+              hint = icons.diagnostics.Hint,
+            },
           },
-          padding = { left = 1, right = 1 },
+          { "filetype", icon_only = true, separator = "", padding = { left = 1, right = 0 } },
+          { LazyVim.lualine.pretty_path() },
+        },
+        lualine_x = {
+          Snacks.profiler.status(),
+          -- stylua: ignore
+          {
+            function() return require("noice").api.status.command.get() end,
+            cond = function() return package.loaded["noice"] and require("noice").api.status.command.has() end,
+            color = function() return { fg = Snacks.util.color("Statement") } end,
+          },
+          -- stylua: ignore
+          {
+            function() return require("noice").api.status.mode.get() end,
+            cond = function() return package.loaded["noice"] and require("noice").api.status.mode.has() end,
+            color = function() return { fg = Snacks.util.color("Constant") } end,
+          },
+          -- stylua: ignore
+          {
+            function() return "  " .. require("dap").status() end,
+            cond = function() return package.loaded["dap"] and require("dap").status() ~= "" end,
+            color = function() return { fg = Snacks.util.color("Debug") } end,
+          },
+          -- stylua: ignore
+          {
+            require("lazy.status").updates,
+            cond = require("lazy.status").has_updates,
+            color = function() return { fg = Snacks.util.color("Special") } end,
+          },
+          {
+            "diff",
+            symbols = {
+              added = icons.git.added,
+              modified = icons.git.modified,
+              removed = icons.git.removed,
+            },
+            source = function()
+              local gitsigns = vim.b.gitsigns_status_dict
+              if gitsigns then
+                return {
+                  added = gitsigns.added,
+                  modified = gitsigns.changed,
+                  removed = gitsigns.removed,
+                }
+              end
+            end,
+          },
+        },
+        lualine_y = {
+          -- { "progress", separator = " ", padding = { left = 1, right = 0 } },
+          { location, padding = { left = 1, right = 1 } },
+        },
+        lualine_z = {
+          function()
+            return " " .. os.date("%R")
+          end,
         },
       },
-      lualine_x = {
-        Snacks.profiler.status(),
-        -- stylua: ignore
-        {
-          function() return require("noice").api.status.command.get() end,
-          cond = function() return package.loaded["noice"] and require("noice").api.status.command.has() end,
-          color = function() return { fg = Snacks.util.color("Statement") } end,
-        },
-        -- stylua: ignore
-        {
-          function() return require("noice").api.status.mode.get() end,
-          cond = function() return package.loaded["noice"] and require("noice").api.status.mode.has() end,
-          color = function() return { fg = Snacks.util.color("Constant") } end,
-        },
-        -- stylua: ignore
-        {
-          function() return "  " .. require("dap").status() end,
-          cond = function() return package.loaded["dap"] and require("dap").status() ~= "" end,
-          color = function() return { fg = Snacks.util.color("Debug") } end,
-        },
-        -- stylua: ignore
-        {
-          require("lazy.status").updates,
-          cond = require("lazy.status").has_updates,
-          color = function() return { fg = Snacks.util.color("Special") } end,
-        },
-        {
-          "diff",
-          symbols = { added = " ", modified = " ", removed = " " },
-          padding = { left = 0, right = 1 },
-        },
-      },
-      lualine_y = {
-        { location, padding = { left = 1, right = 1 } },
-        { lsp, color = { fg = colors.green }, padding = { left = 1, right = 1 } },
-      },
-      lualine_z = {
-        { folder, icon = icons.get("directory", "folder"), padding = { left = 1, right = 0 } },
-      },
+      extensions = { "neo-tree", "lazy", "fzf" },
     }
+
+    -- do not add trouble symbols if aerial is enabled
+    -- And allow it to be overriden for some buffer types (see autocmds)
+    if vim.g.trouble_lualine and LazyVim.has("trouble.nvim") then
+      local trouble = require("trouble")
+      local symbols = trouble.statusline({
+        mode = "symbols",
+        groups = {},
+        title = false,
+        filter = { range = true },
+        format = "{kind_icon}{symbol.name:Normal}",
+        hl_group = "lualine_c_normal",
+      })
+      table.insert(opts.sections.lualine_c, {
+        symbols and symbols.get,
+        cond = function()
+          return vim.b.trouble_lualine ~= false and symbols.has()
+        end,
+      })
+    end
+
+    return opts
   end,
 }
